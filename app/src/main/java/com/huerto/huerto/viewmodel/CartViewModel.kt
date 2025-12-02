@@ -1,0 +1,89 @@
+package com.huerto.huerto.viewmodel
+
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.huerto.huerto.model.CartItem
+import com.huerto.huerto.model.Producto
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlin.collections.toList
+
+class CartViewModel : ViewModel() {
+
+    private val _cartItems = MutableStateFlow<Map<String, CartItem>>(emptyMap())
+    val cartItems: StateFlow<List<CartItem>> = _cartItems
+        .map { it.values.toList().sortedBy { item -> item.product.name } }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+    // Esta es la propiedad que "CartScreen" no puede encontrar
+    val totalPrice: StateFlow<Double> = _cartItems
+        .map { cartMap ->
+            cartMap.values.sumOf { it.product.price * it.quantity }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = 0.0
+        )
+
+    // Y estas son las funciones que tampoco encuentra
+    fun addToCart(product: Product) {
+        _cartItems.update { currentCart ->
+            val cart = currentCart.toMutableMap()
+            val currentItem = cart[product.id]
+            if (currentItem != null) {
+                cart[product.id] = currentItem.copy(quantity = currentItem.quantity + 1)
+            } else {
+                cart[product.id] = CartItem(product = product, quantity = 1)
+            }
+            cart
+        }
+    }
+
+    fun decreaseQuantity(product: Product) {
+        _cartItems.update { currentCart ->
+            val cart = currentCart.toMutableMap()
+            val currentItem = cart[product.id]
+            if (currentItem != null) {
+                if (currentItem.quantity > 1) {
+                    cart[product.id] = currentItem.copy(quantity = currentItem.quantity - 1)
+                } else {
+                    cart.remove(product.id)
+                }
+            }
+            cart
+        }
+    }
+
+    fun removeFromCart(product: Product) {
+        _cartItems.update { currentCart ->
+            val cart = currentCart.toMutableMap()
+            cart.remove(product.id)
+            cart
+        }
+    }
+
+    fun checkout() {
+        Log.d("CartViewModel", "Iniciando Checkout...")
+        Log.d("CartViewModel", "Total: ${totalPrice.value}")
+        _cartItems.value.values.forEach { item ->
+            Log.d("CartViewModel", "Item: ${item.product.name}, Cantidad: ${item.quantity}")
+        }
+        _cartItems.value = emptyMap()
+    }
+    fun addProduct(product: Product) {
+
+    }
+
+}
+
